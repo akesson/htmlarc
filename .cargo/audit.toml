@@ -1,0 +1,9 @@
+# Advisories `cargo audit --deny warnings` (CI and the weekly audit workflow) skips.
+# Each entry needs a reason and a condition for removing it.
+[advisories]
+ignore = [
+    # chrono is unmaintained (informational, not a vulnerability; no fixed version exists).
+    # Only arrow-array pulls it in, for htmlarc-py's Arrow export, and we do not use its
+    # date/time types. Remove when arrow drops or replaces chrono.
+    "RUSTSEC-2026-0543",
+]
