@@ -257,6 +257,9 @@ impl<D: DomStack> Driver<'_, D> {
             CallbackEvent::String { value } => self.text(value),
             CallbackEvent::Comment { value } => self.comment(value),
             CallbackEvent::Doctype { .. } => self.doctype(),
+            CallbackEvent::ProcessingInstruction { target, data } => {
+                self.processing_instruction(target, data)
+            }
             // Parse errors are best-effort and ignored (future `-v` will surface them).
             CallbackEvent::Error(_) => {}
         }
@@ -383,6 +386,23 @@ impl<D: DomStack> Driver<'_, D> {
         self.dom.add_text_tag(HtmlTag::sys_comment, &value);
     }
 
+    /// html5gum 0.9.2 tokenizes `<?php echo 1; ?>` as a processing instruction; up to 0.9.1
+    /// it was a bogus comment with value `?php echo 1; ?`. Store it as that same comment so
+    /// archives don't change with the tokenizer version. The rebuild is best-effort: html5gum
+    /// collapses the whitespace after the target and does not say whether the PI ended in
+    /// `?>` or `>`, so `<?php  x>` becomes `?php x?`. (`<?xml …?>` is still a bogus comment.)
+    fn processing_instruction(&mut self, target: &[u8], data: &[u8]) {
+        let mut value = Vec::with_capacity(target.len() + data.len() + 3);
+        value.push(b'?');
+        value.extend_from_slice(target);
+        if !data.is_empty() {
+            value.push(b' ');
+            value.extend_from_slice(data);
+        }
+        value.push(b'?');
+        self.comment(&value);
+    }
+
     fn doctype(&mut self) {
         self.dom.push_tag(TagName::Std(HtmlTag::DOCTYPE));
         self.dom.add_attribute(AttrName::Std(HtmlAttr::html), "");
@@ -419,6 +439,24 @@ mod tests {
             r#"<div data-mw="interface"></div>"#, // ordinary single-prefix key still works
         ] {
             assert_eq!(rt(s), s, "data-attribute key must round-trip: {s:?}");
+        }
+    }
+
+    #[test]
+    fn processing_instructions_are_stored_as_the_same_comments_as_before() {
+        // html5gum 0.9.2 emits `<?php …?>` as a processing instruction; 0.9.1 emitted a
+        // bogus comment. The stored comment must not depend on the tokenizer version.
+        for (input, expected) in [
+            ("<?php echo 1; ?><p>a</p>", "<!--?php echo 1; ?--><p>a</p>"),
+            ("<?x?>", "<!--?x?-->"),
+            // `xml` targets are still bogus comments in 0.9.2, kept verbatim.
+            (
+                r#"<?xml version="1.0" encoding="utf-8"?><p>a</p>"#,
+                r#"<!--?xml version="1.0" encoding="utf-8"?--><p>a</p>"#,
+            ),
+            ("<? bad ?>", "<!--? bad ?-->"),
+        ] {
+            assert_eq!(rt(input), expected, "{input:?}");
         }
     }
 }
