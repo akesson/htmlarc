@@ -632,7 +632,7 @@ Components: Rust standard library: gimli 0.32.3; heck 0.5.0; unicode-segmentatio
 Copyright (c) 2015 The Rust Project Developers
 Components: jetscii 0.5.3
 Copyright (c) 2015-2018 Jake Goulding
-Components: Rust standard library: hashbrown 0.17.1; hashbrown 0.17.1
+Components: Rust standard library: hashbrown 0.17.1; hashbrown 0.17.2
 Copyright (c) 2016 Amanieu d'Antras
 Components: indexmap 2.14.2
 Copyright (c) 2016--2017
