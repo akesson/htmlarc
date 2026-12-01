@@ -1,4 +1,5 @@
-# Advisories `cargo audit --deny warnings` (CI and the weekly audit workflow) skips.
+# Advisories every `cargo audit --deny warnings` run skips: CI, the release workflow and the
+# weekly audit workflow all read this file.
 # Each entry needs a reason and a condition for removing it.
 [advisories]
 ignore = [
