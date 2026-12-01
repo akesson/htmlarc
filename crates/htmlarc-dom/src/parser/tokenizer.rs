@@ -388,9 +388,12 @@ impl<D: DomStack> Driver<'_, D> {
 
     /// html5gum 0.9.2 tokenizes `<?php echo 1; ?>` as a processing instruction; up to 0.9.1
     /// it was a bogus comment with value `?php echo 1; ?`. Store it as that same comment so
-    /// archives don't change with the tokenizer version. The rebuild is best-effort: html5gum
-    /// collapses the whitespace after the target and does not say whether the PI ended in
-    /// `?>` or `>`, so `<?php  x>` becomes `?php x?`. (`<?xml …?>` is still a bogus comment.)
+    /// the common case doesn't change with the tokenizer version. (`<?xml …?>` is still a
+    /// bogus comment.) Known differences from 0.9.1, none fixable here:
+    /// - html5gum collapses the whitespace after the target and does not say whether the PI
+    ///   ended in `?>` or `>`, so `<?php  x>` becomes `?php x?`.
+    /// - A PI left open at end of input emits no event at all, so a truncated page ending in
+    ///   `<?php echo` loses that trailing text (0.9.1 kept it as a comment).
     fn processing_instruction(&mut self, target: &[u8], data: &[u8]) {
         let mut value = Vec::with_capacity(target.len() + data.len() + 3);
         value.push(b'?');
@@ -458,5 +461,13 @@ mod tests {
         ] {
             assert_eq!(rt(input), expected, "{input:?}");
         }
+    }
+
+    #[test]
+    fn processing_instruction_open_at_end_of_input_is_dropped() {
+        // Pins the one known change from html5gum 0.9.1, which kept `?php echo` as a comment.
+        // If this starts failing, html5gum emits unterminated PIs again: update the doc
+        // comment on `processing_instruction`.
+        assert_eq!(rt("<p>a</p><?php echo"), "<p>a</p>");
     }
 }

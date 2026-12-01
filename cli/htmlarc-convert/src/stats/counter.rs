@@ -178,11 +178,14 @@ impl Counter {
             CallbackEvent::ProcessingInstruction { target, data } => {
                 self.nodes += 1;
                 if self.capture_b {
+                    // Same text the parser stores: `?target data?`.
                     self.lane_b.push(b'?');
                     self.lane_b.extend_from_slice(target);
-                    self.lane_b.push(b' ');
-                    self.lane_b.extend_from_slice(data);
-                    self.lane_b.push(b'\n');
+                    if !data.is_empty() {
+                        self.lane_b.push(b' ');
+                        self.lane_b.extend_from_slice(data);
+                    }
+                    self.lane_b.extend_from_slice(b"?\n");
                 }
             }
             CallbackEvent::Doctype { .. } => self.nodes += 1,
