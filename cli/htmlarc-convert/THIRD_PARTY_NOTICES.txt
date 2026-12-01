@@ -411,7 +411,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 ========================================================================
 MIT
 ========================================================================
-Components: Rust standard library: adler2 2.0.1; allocator-api2 0.2.21; anyhow 1.0.104; fs-err 3.3.2; itoa 1.0.18; portable-atomic 1.13.1; proc-macro2 1.0.106; quote 1.0.45; rkyv_derive 0.8.18; syn 2.0.118; syn 3.0.2; thiserror 1.0.69; thiserror 2.0.21; thiserror-impl 1.0.69; thiserror-impl 2.0.21; tinyvec 1.13.3; unicode-ident 1.0.24
+Components: Rust standard library: adler2 2.0.1; allocator-api2 0.2.21; anyhow 1.0.105; fs-err 3.3.2; itoa 1.0.18; portable-atomic 1.13.1; proc-macro2 1.0.106; quote 1.0.45; rkyv_derive 0.8.18; syn 2.0.118; syn 3.0.2; thiserror 1.0.69; thiserror 2.0.21; thiserror-impl 1.0.69; thiserror-impl 2.0.21; tinyvec 1.13.3; unicode-ident 1.0.24
 Components: pbr 1.1.1
 # MIT License
 
@@ -450,7 +450,7 @@ Components: num_cpus 1.17.0
 Copyright (c) 2015-2025 Sean McArthur
 Components: lzma-sys 0.1.20; xz2 0.1.7
 Copyright (c) 2016 Alex Crichton
-Components: Rust standard library: hashbrown 0.17.1; hashbrown 0.17.1
+Components: Rust standard library: hashbrown 0.17.1; hashbrown 0.17.2
 Copyright (c) 2016 Amanieu d'Antras
 Components: utf8parse 0.2.2
 Copyright (c) 2016 Joe Wilm
