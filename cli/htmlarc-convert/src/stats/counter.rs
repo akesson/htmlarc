@@ -173,6 +173,21 @@ impl Counter {
                     self.lane_b.push(b'\n');
                 }
             }
+            // The parser stores these as comments (see `processing_instruction` in
+            // htmlarc-dom's tokenizer), so count them as one.
+            CallbackEvent::ProcessingInstruction { target, data } => {
+                self.nodes += 1;
+                if self.capture_b {
+                    // Same text the parser stores: `?target data?`.
+                    self.lane_b.push(b'?');
+                    self.lane_b.extend_from_slice(target);
+                    if !data.is_empty() {
+                        self.lane_b.push(b' ');
+                        self.lane_b.extend_from_slice(data);
+                    }
+                    self.lane_b.extend_from_slice(b"?\n");
+                }
+            }
             CallbackEvent::Doctype { .. } => self.nodes += 1,
             CallbackEvent::Error(_) => {}
         }
