@@ -1,8 +1,8 @@
 {
-  "Cargo.lock": "f357fed21e86cb4b65a180aa3328cd4d93964eaf9f694b4e7b0e2c220f7f410b",
-  "Cargo.toml": "e25cd9b1052e539078c38c8127f52f51fc4b0b4c58f827614baa6983684a646a",
+  "Cargo.lock": "dc16cf86b090053fb83989a45798bca67014b650cca222ddc52038ba65e086cb",
+  "Cargo.toml": "5afbdbdc417a5e82b9454914a6fcb78435af8ea0a49b862d0b7d9cc1fe59983a",
   "about.toml": "bb888589a230c274bb389c80d0a0e678180d3df8e73d0754955373d36bbd518c",
-  "cli/htmlarc-convert/Cargo.toml": "0346defa21bb6b59f84f219814a765ca91b4f96c244985ede9ed3aa3433a2445",
+  "cli/htmlarc-convert/Cargo.toml": "c6e43bb94c6413eaa194b8fbcef3a4c791007df02687504ff29c79d3cfa16ce5",
   "cli/htmlarc/Cargo.toml": "a0b516bbfc1f7c1b77c20d2fabe8816b1310a9684580432260149b990e6bb25f",
   "crates/htmlarc-archive/Cargo.toml": "e8a3492ab051cdd405d5d86011dbbaff78ebbc7ec6a09b85952d9eec37ad083f",
   "crates/htmlarc-dom/Cargo.toml": "590a8e7b86dd349a7f75c7f9ac2b674c8546623e4f64b9004366e0e57f67a78a",
