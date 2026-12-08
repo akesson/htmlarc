@@ -853,9 +853,9 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hotpath"
-version = "0.31.1"
+version = "0.33.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4039758c8bca06a34c475d17aaafc17ac1073ce2cecd8dba8c82e69edb300bbe"
+checksum = "d9ec5488420a88651abd438eb1ed1b215bc43a83b0e2700160f7877d3f556f3f"
 dependencies = [
  "arc-swap",
  "cfg-if",
@@ -876,15 +876,15 @@ dependencies = [
 
 [[package]]
 name = "hotpath-drain"
-version = "0.31.2"
+version = "0.33.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3ece2eee10c28b08fe868496b5706a5b1e722978bfeeb87dee2f4b29d3c8f9e"
+checksum = "0f743c49de8aa139665b58ee52e5e3dae1807db6e47351f9cacd84e15c103a67"
 
 [[package]]
 name = "hotpath-macros"
-version = "0.31.2"
+version = "0.33.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dafa23c1942a84050bad239618e74080aecffb50d9a728b32ed10d639207a9d0"
+checksum = "25a466b30cb714ad1dc09dd5d246179ccf627f23d6ae4c280eef977b515ee6f9"
 dependencies = [
  "proc-macro2",
  "quote",
