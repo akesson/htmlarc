@@ -65,7 +65,7 @@ thiserror = "2.0"
 tinyvec = { version = "1.8", features = ["alloc"] }
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
-walkdir = "2.5"
+walkdir = "3.0"
 xflags = "0.3"
 # 0.14.3 pulls zstd-safe 8.2, the first past RUSTSEC-2026-0391 and -0395..-0406.
 zstd = "0.14.3"
