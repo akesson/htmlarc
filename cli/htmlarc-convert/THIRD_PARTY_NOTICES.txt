@@ -483,7 +483,7 @@ Components: crypto-common 0.1.7
 Copyright (c) 2021 RustCrypto Developers
 Components: anstream 1.0.0; anstyle 1.0.14; anstyle-parse 1.0.0; anstyle-query 1.1.5; clap 4.6.1; clap_builder 4.6.0; clap_derive 4.6.1; clap_lex 1.1.0; colorchoice 1.0.5; is_terminal_polyfill 1.70.2
 Copyright (c) Individual contributors
-Components: Rust standard library: libc 0.2.185; libc 0.2.186
+Components: Rust standard library: libc 0.2.185; libc 0.2.191
 Copyright (c) The Rust Project Developers
 Components: arrayvec 0.5.2
 Copyright (c) Ulrik Sverdrup "bluss" 2015-2017
@@ -557,7 +557,7 @@ Components: typenum 1.20.1
 The MIT License (MIT)
 
 Copyright (c) 2014 Paho Lurie-Gregg
-Components: Rust standard library: memchr 2.7.6; byteorder 1.5.0; memchr 2.8.2; walkdir 2.5.1
+Components: Rust standard library: memchr 2.7.6; byteorder 1.5.0; memchr 2.8.2; walkdir 3.1.1
 The MIT License (MIT)
 
 Copyright (c) 2015 Andrew Gallant
