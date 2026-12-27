@@ -1,6 +1,31 @@
 ---
 source: cli/htmlarc/src/probe/tests.rs
-expression: "format!(\"{}\", String::from_utf8_lossy(&output.stdout)).remove_duration()"
-snapshot_kind: text
+expression: "probe(archive, expressions, filter).to_pretty_string()"
 ---
-
+ᵃ<div class='feature-header-v2' id='mw-mf-viewport'>⁴
+  ᵇ<div id='mw-mf-page-center'>⁴
+    ᶜ<div class='mw-body' id='content'>⁴
+      ᵈ<div class='content mw-parser-output' id='bodyContent'>⁴
+        ᵉ<div id='mw-content-text'>⁴
+          ᶠ<section id='mwAg'>³
+            ᵍ<h2 id='Noun'>¹
+            ᵍ<table class='inflection-table inflection-noun-enterprise-~-~-~-~-~-~' id='mwAw'>¹
+            ᵍ<ol id='mwBQ'>²
+            ᵍ<h2 id='Verb'>¹
+            ᵍ<table class='inflection-table inflection-verb-reopen-~-~-~-~-~-~' id='mwAw'>¹
+            ᵍ<h3 id='Pronunciation'>¹
+          ᶠ<section id='mwAQ'>¹
+          ᶠ<section id='mwAw'>¹
+            ᵍ<h3 id='Other_spellings'>¹
+          ᶠ<section id='mwCA'>¹
+            ᵍ<h3 id='Pronunciation'>¹
+          ᶠ<section id='mwEA'>¹
+            ᵍ<h2 id='Verb'>¹
+            ᵍ<table class='inflection-table inflection-verb-monetiz-e-~-~-~-~-~' id='mwEQ'>¹
+            ᵍ<ol id='mwEw'>¹
+            ᵍ<section id='mwKA'>¹
+              ʰ<h3 id='Related_words'>¹
+          ᶠ<section id='mwBw'>¹
+            ᵍ<h2 id='Noun'>¹
+            ᵍ<table class='inflection-table inflection-noun-scenario-~-~-~-~-~-~' id='mwCA'>¹
+            ᵍ<ol id='mwCg'>¹
