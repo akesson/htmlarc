@@ -7,7 +7,7 @@ list[(key, html_str)] so every library in the benchmark parses identical input.
                    the pipeline_* phases read it, and cold runs evict it rather than
                    the shared corpus file, which bench.py never touches
 
-The corpus location defaults to <repo root>/corpus (see the repository README,
+The corpus location defaults to <repo root>/corpus (see docs/development.md,
 "Measurement corpus"); override with HTMLARC_CORPUS=/path/to/corpus. Output goes to
 data/ unless HTMLARC_BENCH_DATA names another directory (as bench.py reads it).
 """

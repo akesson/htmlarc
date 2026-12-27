@@ -35,7 +35,7 @@ correctness-equivalent comparison. htmlarc's Python loop and parallel scans
 agree, and each phase's counts are stable across all three runs.
 
 Reproduce with the existing `extract.py` and `bench.py`; source corpora are
-local-only and are described in the root README. `HTMLARC_BENCH_DATA` selects
+local-only and are described in docs/development.md. `HTMLARC_BENCH_DATA` selects
 an isolated data directory so this run does not overwrite older archives:
 
 ```sh
