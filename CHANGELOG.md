@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+Fixes `htmlarc probe` attaching elements to the wrong one of two similar branches, and
+updates the tokenizer to html5gum 0.9. Archive format is unchanged (v12). See
+[release notes](docs/releases/v0.2.1.md).
+
 ## 0.2.0
 
 Decodes legacy-charset pages at ingest instead of garbling them, follows the specs
