@@ -128,6 +128,11 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uvx maturin==1.15.0 sdist -m crates/htmlarc-py/Cargo.toml -o dist
       - name: Build and test from the source distribution
+        env:
+          # The sdist leaves out the CLI crates and rust-toolchain.toml, so it builds with the
+          # runner's Rust, and 1.100+ warns about the workspace dependencies only the CLIs use.
+          # setup-rust-toolchain denies warnings; pip users don't, so don't fail on them here.
+          CARGO_BUILD_WARNINGS: warn
         run: |
           uv venv --python 3.12 sdist-test
           uv pip install --python sdist-test/bin/python dist/*.tar.gz pytest pyarrow polars
