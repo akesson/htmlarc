@@ -1,10 +1,9 @@
 # Querying HTML corpora from Python: BeautifulSoup vs lxml vs htmlarc
 
 > **Superseded.** The tables below are historical format-v11 measurements (July 2026)
-> and must not be quoted as release claims. Current numbers for every workflow here
-> (htmlarc `main` at `17dafb2`, format v12, with an A/B against the PyPI 0.1.1
-> wheel) are in [main-17dafb2.md](main-17dafb2.md); the
-> narrower 0.1.0 run is [release-v12.md](release-v12.md). The prose explaining each
+> and must not be quoted as release claims. Current numbers, for the 0.2.0 wheel, are in
+> [release-0.2.0.md](release-0.2.0.md). Earlier runs: [main-17dafb2.md](main-17dafb2.md) and
+> [release-v12.md](release-v12.md). The prose explaining each
 > workflow still applies.
 
 Head-to-head measurement of the two standard Python HTML-querying stacks against the
@@ -305,7 +304,7 @@ hrefs = [(key, h) for key, hs in arc.scan_attr("a[href]", "href")
 ## Reproduce
 
 From this directory (needs the local measurement corpus — see "Measurement corpus" in
-the repository README, or set `HTMLARC_CORPUS=/path/to/corpus`):
+docs/development.md, or set `HTMLARC_CORPUS=/path/to/corpus`):
 
 ```sh
 uv venv -p 3.12 bench-venv

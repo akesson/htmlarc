@@ -71,17 +71,10 @@ impl CountedNodes {
         parent_index: Option<usize>,
     ) -> usize {
         if let Some(nodes) = self.nodes.get(depth) {
-            if let Some(position) = nodes.iter().position(|current| {
-                if let (Some(inserted_parent_index), Some(current_parent_index)) =
-                    (parent_index, current.parent_index)
-                {
-                    self.nodes[depth - 1][inserted_parent_index].node
-                        == self.nodes[depth - 1][current_parent_index].node
-                        && current.node == node
-                } else {
-                    current.node == node
-                }
-            }) {
+            if let Some(position) = nodes
+                .iter()
+                .position(|current| current.parent_index == parent_index && current.node == node)
+            {
                 self.nodes.get_mut(depth).unwrap()[position].increase(1, &[word.to_string()]);
                 position
             } else {
@@ -216,25 +209,22 @@ impl CountedNodes {
             if let Some((index, lhs_node)) = nodes
                 .iter_mut()
                 .enumerate()
-                .find(|(_, n)| n.node == rhs_node.node)
+                .find(|(_, n)| n.parent_index == lhs_parent_index && n.node == rhs_node.node)
             {
                 lhs_node.increase(rhs_node.count, &rhs_node.words);
                 index
             } else {
-                self.nodes[depth].push(NodeCount::new(
-                    lhs_parent_index,
-                    rhs_node.node.clone(),
-                    &rhs_node.words,
-                ));
+                self.nodes[depth].push(NodeCount {
+                    parent_index: lhs_parent_index,
+                    ..rhs_node.clone()
+                });
                 self.nodes[depth].len() - 1
             }
         } else {
-            self.nodes.push(vec![NodeCount::new(
-                None,
-                rhs_node.node.clone(),
-                &rhs_node.words,
-            )]);
-
+            self.nodes.push(vec![NodeCount {
+                parent_index: lhs_parent_index,
+                ..rhs_node.clone()
+            }]);
             self.nodes[depth].len() - 1
         };
 
@@ -348,4 +338,69 @@ fn nodes_addition() {
     nodes_4 += nodes_1;
 
     assert_eq!(nodes_3.to_pretty_string(), nodes_4.to_pretty_string());
+}
+
+#[cfg(test)]
+fn count_pages(pages: &[(&str, &str)], expression: &str) -> CountedNodes {
+    let expressions = [ProbeExpression::try_from(expression).unwrap()];
+    let mut nodes = CountedNodes::default();
+    for (word, html) in pages {
+        let doc = htmlarc_dom::prelude::HtmlDoc::parse(html).unwrap();
+        let dom = doc.dom();
+        let root = htmlarc_dom::prelude::DomRead::root(&dom);
+        nodes.analyze_html(word, &root, &expressions);
+    }
+    nodes
+}
+
+/// Equal parents in different places stay apart: each `p` counts under its own `div`.
+#[test]
+fn equal_parents_in_different_branches_stay_apart() {
+    let pages = [
+        ("one", "<section><div><p>a</p></div></section>"),
+        ("two", "<aside><div><p>b</p></div></aside>"),
+    ];
+    let nodes = count_pages(&pages, "section, aside, div, p => CssTerse@words");
+
+    insta::assert_snapshot!(nodes.to_pretty_string(), @r"
+    ᵃsection¹[one]
+      ᵇdiv¹[one]
+        ᶜp¹[one]
+    ᵃaside¹[two]
+      ᵇdiv¹[two]
+        ᶜp¹[two]
+    ");
+}
+
+/// Merging per-bundle trees gives the same tree as counting every page in one go.
+#[test]
+fn merging_bundles_equals_counting_in_one_go() {
+    const EXPRESSION: &str = "section, aside, div, p, a => CssTerse@words";
+    // The second bundle has a branch the first lacks (`aside > div`), a node counted more
+    // than once that is new to the first (`p`), and a level the first doesn't reach (`a`).
+    let first = [("one", "<section><div></div></section>")];
+    let second = [
+        ("two", "<aside><div><p></p><p></p></div></aside>"),
+        (
+            "three",
+            "<section><div><p><a></a><a></a></p></div></section>",
+        ),
+    ];
+
+    let mut merged = count_pages(&first, EXPRESSION);
+    merged += count_pages(&second, EXPRESSION);
+
+    let all: Vec<_> = first.into_iter().chain(second).collect();
+    let in_one_go = count_pages(&all, EXPRESSION);
+
+    assert_eq!(merged.to_pretty_string(), in_one_go.to_pretty_string());
+    insta::assert_snapshot!(merged.to_pretty_string(), @r"
+    ᵃsection²[one,three]
+      ᵇdiv²[one,three]
+        ᶜp¹[three]
+          ᵈa²[three]
+    ᵃaside¹[two]
+      ᵇdiv¹[two]
+        ᶜp²[two]
+    ");
 }
