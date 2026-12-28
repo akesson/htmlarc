@@ -236,6 +236,46 @@ impl MmapArchive {
         self.doc_table().is_empty()
     }
 
+    /// Ask the operating system to start reading the documents at flat (doc-table) positions
+    /// `range` from disk, without waiting for them.
+    ///
+    /// For sweeps over archives that are not in the page cache. Left to page faults, a sweep
+    /// fetches a document in small pieces and waits for each; asked ahead, the disk delivers
+    /// large reads while earlier documents are being matched. Only the document blobs are
+    /// requested, not the text blocks, which most sweeps never touch. This is a hint: it never
+    /// fails, positions past the end are ignored, and it does nothing on Windows.
+    pub fn prefetch(&self, range: Range<usize>) {
+        #[cfg(unix)]
+        {
+            /// Blobs closer than this are requested as one read. Above it lies a text block.
+            const MAX_GAP: usize = 64 << 10;
+            let advise = |span: Range<usize>| {
+                let span = span.start..span.end.min(self.mmap.len());
+                if !span.is_empty() {
+                    let _ =
+                        self.mmap
+                            .advise_range(memmap2::Advice::WillNeed, span.start, span.len());
+                }
+            };
+            let docs = self.doc_table();
+            let mut span = 0..0;
+            let wanted = range.start..range.end.min(docs.len());
+            for d in docs.get(wanted).unwrap_or_default() {
+                // Unvalidated values: a corrupt entry is reported when the document is read.
+                let start = d.offset.to_native() as usize;
+                let end = start.saturating_add(d.len.to_native() as usize);
+                if start < span.end || start - span.end > MAX_GAP {
+                    advise(std::mem::replace(&mut span, start..end));
+                } else {
+                    span.end = end;
+                }
+            }
+            advise(span);
+        }
+        #[cfg(not(unix))]
+        let _ = range;
+    }
+
     /// Number of bundles.
     pub fn bundle_count(&self) -> usize {
         self.bundle_table().len()

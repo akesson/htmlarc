@@ -93,3 +93,10 @@ cost, stored once (110 KiB) per archive.
   change at build time. Raising the level only slows convert, never reads.
 - The `framing` subcommand and `framing_spike` harness that chose these constants are now
   superseded by the shipped format (they read the block back by inflating it).
+
+## Update (0.2.2): smaller training sample
+
+`convert` now trains on the first 1,000 documents or so, thinned to about 11 MiB of text, 100
+times the dictionary's size. Before, it trained on everything in the first 2,000
+documents while every other core waited. On one Common Crawl file (34,464 documents) the archive
+grew by 0.3%.
