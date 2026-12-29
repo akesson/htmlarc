@@ -67,7 +67,7 @@ htmlarc-convert convert --format warc data/warc data/pages.htmlarc
 pip install htmlarc lxml==6.1.3 cssselect
 (cd scraper && cargo build --release --locked)
 python index.py data
-(cd htmlarc && cargo build --release --locked)
+(cd htmlarc && cargo build --release)
 htmlarc/target/release/htmlarc-task 'attr|a[href]|href' data   # from Rust
 python bench.py data 3                # add --session for the 20 questions
 ```
