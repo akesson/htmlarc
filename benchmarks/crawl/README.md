@@ -19,13 +19,14 @@ its first question lxml no longer waits for the disk.
 
 ## One question, 24 files, unread
 
-| Question | lxml | scraper | htmlarc |
-|---|---:|---:|---:|
-| Links to PDFs | 87.5 s | 91.1 s | 10.9 s |
-| All links | 91.7 s | 90.4 s | 30.6 s |
-| Images without alt | 82.1 s | 85.7 s | 10.6 s |
+| Question | lxml | scraper | htmlarc, Python | htmlarc, Rust |
+|---|---:|---:|---:|---:|
+| Links to PDFs | 87.5 s | 91.1 s | 10.9 s | 11.8 s |
+| All links | 91.7 s | 90.4 s | 30.6 s | 12.6 s |
+| Images without alt | 82.1 s | 85.7 s | 10.6 s | 10.9 s |
 
-Mean of two runs.
+Mean of two runs. The Rust column was measured a day after the others. All links takes longer
+from Python because 119 million of them become Python strings.
 
 ## One question, one file, 34,464 pages
 
@@ -66,6 +67,8 @@ htmlarc-convert convert --format warc data/warc data/pages.htmlarc
 pip install htmlarc lxml==6.1.3 cssselect
 (cd scraper && cargo build --release --locked)
 python index.py data
+(cd htmlarc && cargo build --release --locked)
+htmlarc/target/release/htmlarc-task 'attr|a[href]|href' data   # from Rust
 python bench.py data 3                # add --session for the 20 questions
 ```
 

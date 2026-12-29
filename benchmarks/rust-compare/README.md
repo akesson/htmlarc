@@ -20,6 +20,9 @@ Medians of 9 runs, or 3 for the one-core row, one process per run. Raw runs are 
 - Building the archive takes 1.97 s (cc) and 0.43 s (wikt) on one core.
 - Match counts are equal on Wiktionary and differ by up to 0.5% on Common Crawl.
 
+- Peak memory on Common Crawl: 3.2 GB with scraper's trees in memory, 1.0 GB when scraper parses
+  for each question, 0.2 GB for htmlarc. The first two include 0.4 GB of HTML.
+
 For archives that are not cached or do not fit in memory, see the
 [crawl benchmark](../crawl/README.md).
 

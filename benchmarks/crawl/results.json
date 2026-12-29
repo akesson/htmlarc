@@ -113,7 +113,13 @@
   {"tool": "htmlarc", "task": "count|video", "state": "session", "secs": 11.186, "matches": 66380},
   {"tool": "htmlarc", "task": "attr|meta[name=\"generator\"]|content", "state": "session", "secs": 11.453, "matches": 604375},
   {"tool": "htmlarc", "task": "count|a[href] > img", "state": "session", "secs": 11.515, "matches": 8113384},
-  {"tool": "htmlarc", "task": "attr|script[src]|src", "state": "session", "secs": 13.982, "matches": 12421123}
+  {"tool": "htmlarc", "task": "attr|script[src]|src", "state": "session", "secs": 13.982, "matches": 12421123},
+  {"tool": "htmlarc from Rust", "task": "attr|a[href$=\".pdf\"]|href", "state": "unread", "secs": 12.727, "matches": 237506},
+  {"tool": "htmlarc from Rust", "task": "attr|a[href]|href", "state": "unread", "secs": 12.907, "matches": 119108903},
+  {"tool": "htmlarc from Rust", "task": "count|img:not([alt])", "state": "unread", "secs": 11.021, "matches": 3062724},
+  {"tool": "htmlarc from Rust", "task": "attr|a[href$=\".pdf\"]|href", "state": "unread", "secs": 10.808, "matches": 237506},
+  {"tool": "htmlarc from Rust", "task": "attr|a[href]|href", "state": "unread", "secs": 12.27, "matches": 119108903},
+  {"tool": "htmlarc from Rust", "task": "count|img:not([alt])", "state": "unread", "secs": 10.798, "matches": 3062724}
 ],
 "convert, seconds": {"one file": [4.89, 4.52, 4.55], "24 files": [124.13]}
 }

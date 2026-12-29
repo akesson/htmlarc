@@ -1,0 +1,10 @@
+[package]
+name = "htmlarc-task"
+publish = false
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+htmlarc-archive = { path = "../../../crates/htmlarc-archive" }
+htmlarc-dom = { path = "../../../crates/htmlarc-dom" }
+mimalloc = "0.1"
+[workspace]
