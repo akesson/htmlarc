@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+Converts WARC crawls about twice as fast and speeds up Python sweeps over archives that
+are not in memory. Archive format is unchanged (v12). See
+[release notes](docs/releases/v0.2.2.md).
+
 ## 0.2.1
 
 Fixes `htmlarc probe` attaching elements to the wrong one of two similar branches, and

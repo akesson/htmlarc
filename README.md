@@ -9,23 +9,22 @@ HTML again. It is a Rust library with Python bindings and a command-line tool.
 Use htmlarc when you ask the same HTML more than one question: exploring a crawl, re-running
 an extraction as your rules change, or auditing a site after you've saved it.
 
-Three CSS selectors over 5,000 Common Crawl pages (417 MB of HTML), htmlarc 0.2.0 against
-lxml 6.1.3, same core count on both sides:
+Asking 20 different CSS questions about 833,000 Common Crawl pages, htmlarc 0.2.2 against
+lxml 6.1.3, both on all 14 cores of an Apple M4 Pro:
 
-| | lxml | htmlarc | |
-|---|---:|---:|---:|
-| Parse once and extract, 1 core | 2.90 s | 1.46 s | 2.0× |
-| Extract again, 14 cores | 0.417 s | 0.071 s | 5.9× |
-| Extract again to Arrow, 14 cores | 0.417 s | 0.032 s | 13× |
-| Count again, 14 cores | 0.391 s | 0.0079 s | 50× |
+| | lxml | htmlarc |
+|---|---:|---:|
+| Build the archive | none | 2 min 4 s |
+| Ask 20 questions | 25 min 22 s | 3 min 46 s |
+| **Total** | **25 min 22 s** | **5 min 50 s** |
 
-lxml has to parse the pages again for each question. Building the archive takes 1.94 s,
-once. These are warm-cache times on an Apple M4 Pro; the
-[full results](benchmarks/python-compare/release-0.2.0.md) include cold runs and a second
-corpus.
+lxml has to parse the pages again for each question. htmlarc is ahead from the second one. If
+you have a single question, lxml is faster.
 
-If you read each page once and throw it away, the gain is about 2×, and lxml is a
-fine choice. The large ratios start with the second question.
+With the archive built, one question about 34,000 pages is 5 to 10 times faster than lxml when
+the files have to come from disk, and 9 to 71 times faster when they are cached. The
+[full results](benchmarks/crawl/README.md) include the Rust library scraper, the method and the
+scripts.
 
 One archive also replaces hundreds of thousands of small files, which are slow to traverse.
 
@@ -117,7 +116,8 @@ The [design decisions](docs/decisions) explain the format in detail.
 - **Python is read-only and takes `str`.** You decode bytes yourself, and there is no DOM
   editing or XPath. Editing works from Rust.
 - **One machine.** There is no distributed mode and no full-text search.
-- **Not always smaller.** Archives of many small pages can be larger than their HTML.
+- **Takes disk space.** Those 833,000 pages are 28 GB as `.warc.gz` and 67 GB as an archive.
+  Archives of many small pages can be larger than their plain HTML.
 
 ## Compatibility and archive safety
 
