@@ -1,0 +1,11 @@
+[package]
+name = "scraper-task"
+publish = false
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+scraper = "=0.29.0"
+rayon = "1"
+mimalloc = "0.1"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+[workspace]
