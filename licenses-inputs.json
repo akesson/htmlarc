@@ -1,6 +1,6 @@
 {
-  "Cargo.lock": "8b5fdaba2402789acccded0a1e6ac9757ce0620b360d01a7b71ff1baf6ad1868",
-  "Cargo.toml": "5039548fbf5cfe7fd1a659461bae98d3eb9f00198920ef49b4882e3afc070da7",
+  "Cargo.lock": "36c96ece0b76a946ed64e15fd8103b224b58131b62e79ea71ef730de3383ba9b",
+  "Cargo.toml": "422b8a66e8b6dd8ba37b82672f83e79fc81acc1f816a08355cd7a551fa5414e5",
   "about.toml": "bb888589a230c274bb389c80d0a0e678180d3df8e73d0754955373d36bbd518c",
   "cli/htmlarc-convert/Cargo.toml": "c6e43bb94c6413eaa194b8fbcef3a4c791007df02687504ff29c79d3cfa16ce5",
   "cli/htmlarc/Cargo.toml": "a0b516bbfc1f7c1b77c20d2fabe8816b1310a9684580432260149b990e6bb25f",
