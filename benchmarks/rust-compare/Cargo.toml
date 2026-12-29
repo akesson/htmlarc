@@ -1,0 +1,14 @@
+[package]
+name = "rustbench"
+publish = false
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[features]
+mimalloc = ["dep:mimalloc"]
+[dependencies]
+htmlarc-dom = "=0.2.1"
+htmlarc-archive = "=0.2.1"
+scraper = "0.29"
+rayon = "1"
+mimalloc = { version = "0.1", optional = true }
