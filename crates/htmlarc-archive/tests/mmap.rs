@@ -927,3 +927,26 @@ fn reused_list_reresolves_across_archived_docs() {
     }
     std::fs::remove_file(&path).ok();
 }
+
+/// A prefetch is only a hint: any range is accepted, and reads afterwards are unaffected.
+#[test]
+fn prefetch_accepts_any_range() {
+    let path = temp_path("prefetch");
+    sample_archive().write_to(&path).unwrap();
+    let mmap = MmapArchive::open(&path).unwrap();
+    let render = || -> Vec<String> {
+        (0..mmap.len())
+            .map(|i| mmap.doc(i).to_html(HtmlFormat::Raw).to_string())
+            .collect()
+    };
+
+    let before = render();
+    let reversed = std::ops::Range { start: 2, end: 1 };
+    for range in [0..3, 1..2, 0..0, 2..99, 50..60, 0..usize::MAX, reversed] {
+        mmap.prefetch(range);
+    }
+    assert_eq!(render(), before);
+
+    drop(mmap);
+    std::fs::remove_file(&path).ok();
+}

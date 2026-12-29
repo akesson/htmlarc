@@ -9,7 +9,9 @@
 //! **Lazy, bounded memory.** Pass 1 ([`WarcSource::open`]) scans every file once to count,
 //! dedup, and collect a per-document *locator* — the file, the compressed offset of its gzip
 //! member, and its ordinal within that member — but **discards the bodies**. The locators are
-//! chunked into bundle-sized runs. [`drive_run`](WarcSource::drive_run) then re-reads only the
+//! chunked into bundle-sized runs. Finding the next gzip member means inflating the current one,
+//! so pass 1 costs as much CPU as reading the whole crawl; it therefore scans pieces of the files
+//! in parallel (see [`Segment`]). [`drive_run`](WarcSource::drive_run) then re-reads only the
 //! bodies of one run at a time by seeking to each member, so peak memory is bounded by a run,
 //! not by the corpus. (This is the same lazy shape ZIM and directory sources already use.)
 
@@ -17,17 +19,22 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use flate2::bufread::GzDecoder;
 use htmlarc_archive::{BUNDLE_CAP, MetaSchema, MetaType, MetaValue};
 
 use super::decode::{decode_html, find_ci, starts_with_ci};
-use super::{DocSink, Source, SourceStats};
+use super::{DocSink, Source, SourceStats, drive_runs_parallel};
 
 /// Reject a record claiming a wildly oversized body rather than trying to allocate it — a
 /// corrupt length would otherwise abort the process.
 const MAX_BLOCK: usize = 256 << 20;
+
+/// Compressed bytes per pass-1 [`Segment`]. Small enough that `--limit` wastes little work and
+/// one file spreads over every core, large enough that a segment holds hundreds of members.
+const SEGMENT_BYTES: u64 = 8 << 20;
 
 /// How to re-read one document's body in pass 2 without having kept it from pass 1.
 ///
@@ -210,9 +217,12 @@ struct MemberCursor {
 }
 
 impl RecordWalker {
-    fn open(path: &Path, gz: bool) -> Result<Self> {
-        let f =
+    /// Open `path` for walking from byte `start`, which must be 0 or the start of a member
+    /// (`.gz`) or record (plain).
+    fn open(path: &Path, gz: bool, start: u64) -> Result<Self> {
+        let mut f =
             File::open(path).map_err(|e| anyhow!("could not open WARC {}: {e}", path.display()))?;
+        f.seek(SeekFrom::Start(start))?;
         Ok(Self {
             reader: BufReader::new(f),
             gz,
@@ -220,51 +230,39 @@ impl RecordWalker {
         })
     }
 
-    /// The next record with its locator coordinates, or `None` at end of file. A truncated or
-    /// corrupt tail also ends the walk (after a warning), matching the converter's
-    /// skip-and-continue policy for unreadable input.
-    fn next_record(&mut self) -> Option<(u64, u32, Record)> {
+    /// The next record with its locator coordinates, or `None` once the walk reaches a member
+    /// (`.gz`) or record (plain) starting at or after `end`, or the end of the file. An error
+    /// means the rest of the file is unreadable.
+    fn next_record(&mut self, end: u64) -> Result<Option<(u64, u32, Record)>> {
         if self.gz {
-            self.next_gz()
+            self.next_gz(end)
         } else {
-            self.next_plain()
+            self.next_plain(end)
         }
     }
 
-    fn next_plain(&mut self) -> Option<(u64, u32, Record)> {
-        let offset = self.reader.stream_position().ok()?;
-        match read_record(&mut self.reader) {
-            Ok(Some(rec)) => Some((offset, 0, rec)),
-            Ok(None) => None,
-            Err(e) => {
-                eprintln!("warc: stopping at an unreadable record ({e})");
-                None
-            }
+    fn next_plain(&mut self, end: u64) -> Result<Option<(u64, u32, Record)>> {
+        let offset = self.reader.stream_position()?;
+        if offset >= end {
+            return Ok(None);
         }
+        let rec = read_record(&mut self.reader).context("unreadable record")?;
+        Ok(rec.map(|rec| (offset, 0, rec)))
     }
 
-    fn next_gz(&mut self) -> Option<(u64, u32, Record)> {
+    fn next_gz(&mut self, end: u64) -> Result<Option<(u64, u32, Record)>> {
         loop {
             if self.member.is_none() {
-                let offset = self.reader.stream_position().ok()?;
-                match self.reader.fill_buf() {
-                    Ok([]) => return None, // clean EOF at a member boundary
-                    Ok(_) => {}
-                    Err(e) => {
-                        eprintln!("warc: stopping at an unreadable member ({e})");
-                        return None;
-                    }
+                let offset = self.reader.stream_position()?;
+                if offset >= end || self.reader.fill_buf()?.is_empty() {
+                    return Ok(None);
                 }
                 let mut buf = Vec::new();
-                {
-                    // A single-member decoder consumes exactly this member's bytes, leaving
-                    // `reader` positioned at the next member's start.
-                    let mut dec = GzDecoder::new(&mut self.reader);
-                    if let Err(e) = dec.read_to_end(&mut buf) {
-                        eprintln!("warc: stopping at an unreadable gzip member ({e})");
-                        return None;
-                    }
-                }
+                // A single-member decoder consumes exactly this member's bytes, leaving
+                // `reader` positioned at the next member's start.
+                GzDecoder::new(&mut self.reader)
+                    .read_to_end(&mut buf)
+                    .context("unreadable gzip member")?;
                 self.member = Some(MemberCursor {
                     offset,
                     cursor: Cursor::new(buf),
@@ -273,22 +271,141 @@ impl RecordWalker {
             }
 
             let m = self.member.as_mut().unwrap();
-            match read_record(&mut m.cursor) {
-                Ok(Some(rec)) => {
-                    let ord = m.next_ord;
-                    m.next_ord += 1;
-                    return Some((m.offset, ord, rec));
-                }
-                Ok(None) => {}
-                Err(e) => {
-                    eprintln!("warc: stopping at an unreadable record ({e})");
-                    return None;
-                }
+            if let Some(rec) = read_record(&mut m.cursor).context("unreadable record")? {
+                let ord = m.next_ord;
+                m.next_ord += 1;
+                return Ok(Some((m.offset, ord, rec)));
             }
             // This member is drained — advance to the next one.
             self.member = None;
         }
     }
+}
+
+/// A piece of one WARC file, scanned on its own in pass 1.
+///
+/// Gzip members carry no length, so where a piece's first member starts can only be guessed by
+/// looking for one ([`find_member`]). The guess is checked, not trusted: the scan of the piece
+/// before it ends at the exact offset of the next member, and unless the two agree the piece is
+/// scanned again from there. The outcome is thus always that of one front-to-back scan.
+struct Segment {
+    file_idx: u32,
+    /// Byte range; the segment owns the members (or records) that start in it.
+    start: u64,
+    end: u64,
+}
+
+/// What scanning a [`Segment`] found.
+struct SegmentScan {
+    /// The HTML documents in file order, before key filtering and dedup.
+    found: Vec<Loc>,
+    /// Where the walk ended: the start of the first member past the segment, or end of file.
+    next: u64,
+    /// Why the walk had to stop early, if it did.
+    stopped: Option<anyhow::Error>,
+}
+
+/// Cut the files into segments. Only `.gz` files are split: a plain WARC takes no inflating.
+fn plan_segments(files: &[PathBuf], segment_bytes: u64) -> Vec<Segment> {
+    let mut segments = Vec::new();
+    for (idx, path) in files.iter().enumerate() {
+        let file_idx = idx as u32;
+        // A file that cannot be inspected becomes one segment, whose scan reports the error.
+        let len = std::fs::metadata(path).map_or(0, |m| m.len());
+        let mut start = 0;
+        if has_suffix(path, ".gz") {
+            while len - start > segment_bytes {
+                let end = start + segment_bytes;
+                segments.push(Segment {
+                    file_idx,
+                    start,
+                    end,
+                });
+                start = end;
+            }
+        }
+        segments.push(Segment {
+            file_idx,
+            start,
+            end: u64::MAX,
+        });
+    }
+    segments
+}
+
+/// The first offset in `from..end` that looks like the start of a gzip member holding a WARC
+/// record.
+fn find_member(path: &Path, from: u64, end: u64) -> Result<Option<u64>> {
+    const MAGIC: [u8; 3] = [0x1f, 0x8b, 0x08]; // gzip, deflate
+    let mut file = File::open(path)?;
+    let mut buf = Vec::new();
+    let mut pos = from;
+    while pos < end {
+        buf.clear();
+        file.seek(SeekFrom::Start(pos))?;
+        (&mut file).take(64 << 10).read_to_end(&mut buf)?;
+        if buf.len() < MAGIC.len() {
+            break;
+        }
+        for (i, window) in buf.windows(MAGIC.len()).enumerate() {
+            let offset = pos + i as u64;
+            if offset >= end {
+                break;
+            }
+            if window == MAGIC {
+                file.seek(SeekFrom::Start(offset))?;
+                let mut head = [0u8; 5];
+                let read = GzDecoder::new(BufReader::new(&mut file)).read_exact(&mut head);
+                if read.is_ok() && &head == b"WARC/" {
+                    return Ok(Some(offset));
+                }
+            }
+        }
+        // Overlap, so a magic number across the boundary is not missed.
+        pos += (buf.len() - (MAGIC.len() - 1)) as u64;
+    }
+    Ok(None)
+}
+
+/// Collect the HTML documents whose member (or record) starts in `start..end`, discarding the
+/// bodies. Gives up early, with a result nobody reads, once `cancel` is set.
+fn scan(
+    path: &Path,
+    file_idx: u32,
+    start: u64,
+    end: u64,
+    cancel: &AtomicBool,
+) -> Result<SegmentScan> {
+    let mut walker = RecordWalker::open(path, has_suffix(path, ".gz"), start)?;
+    let mut found = Vec::new();
+    let mut stopped = None;
+    while !cancel.load(Ordering::Relaxed) {
+        let (member_offset, in_member_ord, rec) = match walker.next_record(end) {
+            Ok(Some(next)) => next,
+            Ok(None) => break,
+            Err(e) => {
+                stopped = Some(e);
+                break;
+            }
+        };
+        if html_body(&rec).is_none() || rec.target_uri.is_empty() {
+            continue;
+        }
+        let status = http_status(&rec);
+        found.push(Loc {
+            file_idx,
+            member_offset,
+            in_member_ord,
+            key: rec.target_uri,
+            fetched: (!rec.date.is_empty()).then_some(rec.date),
+            status,
+        });
+    }
+    Ok(SegmentScan {
+        found,
+        next: walker.reader.stream_position()?,
+        stopped,
+    })
 }
 
 impl WarcSource {
@@ -297,50 +414,103 @@ impl WarcSource {
         wordlist: Option<&HashSet<String>>,
         limit: Option<usize>,
     ) -> Result<Self> {
+        Self::open_segmented(input, wordlist, limit, SEGMENT_BYTES)
+    }
+
+    fn open_segmented(
+        input: &Path,
+        wordlist: Option<&HashSet<String>>,
+        limit: Option<usize>,
+        segment_bytes: u64,
+    ) -> Result<Self> {
         let files = gather_warc_files(input)?;
         let mut stats = SourceStats::default();
         let mut seen: HashSet<String> = HashSet::new();
         let mut locs: Vec<Loc> = Vec::new();
+        let limit = limit.unwrap_or(usize::MAX);
 
-        // Pass 1: scan every file once, recording a locator per selected document and
-        // discarding the bodies. Selection order/filtering is identical to the eager reader,
-        // so the resulting bundles are byte-for-byte the same.
-        'files: for (idx, path) in files.iter().enumerate() {
-            let file_idx = idx as u32;
-            let gz = has_suffix(path, ".gz");
-            let mut walker = RecordWalker::open(path, gz)?;
-            while let Some((member_offset, in_member_ord, rec)) = walker.next_record() {
-                if let Some(lim) = limit
-                    && locs.len() >= lim
-                {
-                    break 'files;
+        // Pass 1: scan the files once, recording a locator per selected document. Segments are
+        // scanned in parallel but taken in here in file order, so which documents are selected,
+        // and the bundles they land in, do not depend on the thread count or segment size.
+        let segments = plan_segments(&files, segment_bytes);
+        let cancel = AtomicBool::new(false);
+        let mut failed = None;
+        // Where the front-to-back scan of the current file stands; `None` if the rest of the
+        // file is unreadable.
+        let mut at = Some(0);
+        let mut taken = 0;
+        drive_runs_parallel(
+            0..segments.len(),
+            |i| -> Result<Option<(u64, SegmentScan)>> {
+                let seg = &segments[i];
+                let path = &files[seg.file_idx as usize];
+                let start = match seg.start {
+                    0 => Some(0),
+                    from if cancel.load(Ordering::Relaxed) => Some(from),
+                    from => find_member(path, from, seg.end)?,
+                };
+                start
+                    .map(|start| Ok((start, scan(path, seg.file_idx, start, seg.end, &cancel)?)))
+                    .transpose()
+            },
+            |guess| {
+                let seg = &segments[taken];
+                taken += 1;
+                if cancel.load(Ordering::Relaxed) {
+                    return;
                 }
-                if html_body(&rec).is_none() {
-                    continue;
+                if seg.start == 0 {
+                    at = Some(0);
                 }
-                if rec.target_uri.is_empty() {
-                    continue;
+                // Nothing to take from an unreadable rest, or a segment inside one long member.
+                let Some(from) = at.filter(|&at| at < seg.end) else {
+                    return;
+                };
+                let scanned = match guess {
+                    Ok(Some((start, scanned))) if start == from => Ok(scanned),
+                    Err(e) if seg.start == 0 => Err(e),
+                    _ => scan(
+                        &files[seg.file_idx as usize],
+                        seg.file_idx,
+                        from,
+                        seg.end,
+                        &cancel,
+                    ),
+                };
+                let scanned = match scanned {
+                    Ok(scanned) => scanned,
+                    Err(e) => {
+                        failed = Some(e);
+                        cancel.store(true, Ordering::Relaxed);
+                        return;
+                    }
+                };
+                at = Some(scanned.next);
+                for loc in scanned.found {
+                    if locs.len() >= limit {
+                        break;
+                    }
+                    if let Some(set) = wordlist
+                        && !set.contains(&loc.key)
+                    {
+                        stats.ignored += 1;
+                    } else if !seen.insert(loc.key.clone()) {
+                        stats.collapsed += 1;
+                    } else {
+                        locs.push(loc);
+                    }
                 }
-                if let Some(set) = wordlist
-                    && !set.contains(&rec.target_uri)
-                {
-                    stats.ignored += 1;
-                    continue;
+                if locs.len() >= limit {
+                    cancel.store(true, Ordering::Relaxed);
+                } else if let Some(e) = scanned.stopped {
+                    // A truncated or corrupt tail ends the file, not the conversion.
+                    eprintln!("warc: stopping at an {e:#}");
+                    at = None;
                 }
-                if !seen.insert(rec.target_uri.clone()) {
-                    stats.collapsed += 1;
-                    continue;
-                }
-                let status = http_status(&rec);
-                locs.push(Loc {
-                    file_idx,
-                    member_offset,
-                    in_member_ord,
-                    key: rec.target_uri,
-                    fetched: (!rec.date.is_empty()).then_some(rec.date),
-                    status,
-                });
-            }
+            },
+        );
+        if let Some(e) = failed {
+            return Err(e);
         }
 
         stats.prepared = locs.len();
@@ -668,5 +838,114 @@ mod tests {
                 ("http://bare/".to_string(), Some(vec![None, None])),
             ]
         );
+    }
+
+    /// A gzip member that stores its content uncompressed, so bytes inside it are visible to a
+    /// search of the raw file.
+    fn stored_member(data: &[u8]) -> Vec<u8> {
+        let mut e = GzEncoder::new(Vec::new(), Compression::none());
+        e.write_all(data).unwrap();
+        e.finish().unwrap()
+    }
+
+    /// Everything pass 1 decides: each selected document's locator, and the tallies.
+    type Selection = (Vec<(u32, u64, u32, String)>, u32, u32);
+
+    fn select(input: &Path, limit: Option<usize>, segment_bytes: u64) -> Selection {
+        let src = WarcSource::open_segmented(input, None, limit, segment_bytes).unwrap();
+        let locs = src.runs.concat().into_iter();
+        (
+            locs.map(|l| (l.file_idx, l.member_offset, l.in_member_ord, l.key))
+                .collect(),
+            src.stats.ignored,
+            src.stats.collapsed,
+        )
+    }
+
+    /// Splitting the files must not change what is selected, wherever the cuts fall: inside a
+    /// member, on a false member start, in a member shared by several records, or past a
+    /// corrupt spot that ends its file. `u64::MAX` is the unsplit, front-to-back scan.
+    #[test]
+    fn segment_size_does_not_change_the_selection() {
+        let page = |uri: &str| record(uri, &format!("<html>{}</html>", uri.repeat(9)));
+        let dir = std::env::temp_dir().join(format!("htmlarc-warc-seg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // A page whose body is itself a .warc.gz, stored raw: its inner members look real.
+        let inner = [
+            gz_member(&page("http://no/")),
+            gz_member(&page("http://n/")),
+        ]
+        .concat();
+        let http = [
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n".as_slice(),
+            &inner,
+        ]
+        .concat();
+        let mut decoy =
+            format!(
+                "WARC/1.0\r\nWARC-Type: response\r\nWARC-Target-URI: http://decoy/\r\nContent-Length: {}\r\n\r\n",
+                http.len()
+            )
+            .into_bytes();
+        decoy.extend_from_slice(&http);
+        decoy.extend_from_slice(b"\r\n\r\n");
+
+        let a = [
+            gz_member(&page("http://1/")),
+            stored_member(&decoy),
+            gz_member(&[page("http://2/"), page("http://1/"), page("http://3/")].concat()),
+            gz_member(&page("http://4/")),
+        ]
+        .concat();
+        // Unreadable halfway: the good member after the damage must stay out.
+        let b = [
+            gz_member(&page("http://5/")),
+            b"not a gzip member".to_vec(),
+            gz_member(&page("http://lost/")),
+        ]
+        .concat();
+        // The next file is unaffected, and repeats a key from the first.
+        let c = [gz_member(&page("http://4/")), gz_member(&page("http://6/"))].concat();
+        for (name, bytes) in [("a", &a), ("b", &b), ("c", &c)] {
+            std::fs::write(dir.join(format!("{name}.warc.gz")), bytes).unwrap();
+        }
+        std::fs::write(dir.join("d.warc"), page("http://7/")).unwrap();
+        std::fs::write(dir.join("e.warc.gz"), b"").unwrap();
+
+        // The decoy is a real trap: a search from inside its member lands on an inner one.
+        let decoy_start = gz_member(&page("http://1/")).len() as u64;
+        let first = dir.join("a.warc.gz");
+        let trap = find_member(&first, decoy_start + 1, a.len() as u64).unwrap();
+        let decoy_end = decoy_start + stored_member(&decoy).len() as u64;
+        assert!(trap.is_some_and(|at| at < decoy_end));
+
+        let whole = select(&dir, None, u64::MAX);
+        let keys: Vec<_> = whole.0.iter().map(|l| l.3.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["1", "decoy", "2", "3", "4", "5", "6", "7"].map(|k| format!("http://{k}/"))
+        );
+        assert_eq!(whole.2, 2); // http://1/ and http://4/ again
+        for segment_bytes in (1..80).chain([100, 150, 200, 300, 500, 1000]) {
+            assert_eq!(
+                select(&dir, None, segment_bytes),
+                whole,
+                "{segment_bytes}-byte segments"
+            );
+        }
+        for limit in 0..=whole.0.len() {
+            let unsplit = select(&dir, Some(limit), u64::MAX);
+            assert_eq!(unsplit.0, whole.0[..limit]);
+            assert_eq!(select(&dir, Some(limit), 40), unsplit, "limit {limit}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn missing_file_is_an_error() {
+        let missing = std::env::temp_dir().join("htmlarc-no-such-file.warc.gz");
+        let err = WarcSource::open(&missing, None, None).err().unwrap();
+        assert!(err.to_string().contains("could not open WARC"), "{err}");
     }
 }

@@ -23,9 +23,14 @@ use crate::args::Convert;
 use crate::source::{DocSink, MetaRow, drive_runs_parallel, load_wordlist, open_source};
 
 /// Documents to gather before training the dictionary. The harness study (ADR 0005) found the
-/// ratio plateaus by ~500 documents; ~1–2 bundles is comfortably past the knee while keeping the
+/// ratio plateaus by ~500 documents; one bundle is comfortably past the knee while keeping the
 /// warm-up buffer (compact serialized entries, the live DOMs already dropped) small.
-const DICT_SAMPLE_DOCS: usize = 2_000;
+const DICT_SAMPLE_DOCS: usize = 1_000;
+
+/// Text to train the dictionary on, at most. Training is single-threaded, takes time proportional
+/// to its input, and holds up every worker; a sample ~100 times the dictionary's size is what
+/// zstd recommends.
+const DICT_SAMPLE_BYTES: usize = 11 << 20;
 
 /// Builds one run's serialized archive entries, counting documents that fail to parse or
 /// serialize. Serialization happens here, on the worker, so the heavy `DomInner` is dropped
@@ -130,6 +135,7 @@ pub(crate) fn run(args: Convert) -> Result<()> {
         format,
     } = args;
 
+    let start = Instant::now(); // before the source's own scan, which is part of the wait
     let wordlist = load_wordlist(list.as_deref())?;
     let source = open_source(&input, format.as_deref(), wordlist.as_ref(), limit)?;
     let source = source.as_ref();
@@ -144,7 +150,7 @@ pub(crate) fn run(args: Convert) -> Result<()> {
         collapsed: source.stats().collapsed,
         exported: 0,
         failed: 0,
-        start: Instant::now(),
+        start,
     };
 
     let run_count = source.run_count();
@@ -173,7 +179,12 @@ pub(crate) fn run(args: Convert) -> Result<()> {
         .iter()
         .flat_map(|run| run.docs.iter().map(|d| d.strings.as_slice()))
         .collect();
-    let dict = train_string_dict(&samples);
+    let text_bytes: usize = samples.iter().map(|s| s.len()).sum();
+    let every = text_bytes.div_ceil(DICT_SAMPLE_BYTES).max(1);
+    let thinned: Vec<&[u8]> = samples.iter().copied().step_by(every).collect();
+    // Thinning can leave too little to train on when a few huge documents hold most of the text.
+    let dict = train_string_dict(&thinned).or_else(|| train_string_dict(&samples));
+    drop(thinned);
     drop(samples);
     let encoder = Arc::new(StringEncoder::new(dict.as_deref()));
     writer.set_dictionary(dict);

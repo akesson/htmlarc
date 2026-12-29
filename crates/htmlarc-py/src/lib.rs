@@ -164,6 +164,7 @@ fn par_fold<S, A: Send>(
             if start >= n {
                 break;
             }
+            archive.prefetch(start..start + chunk);
             for pos in start..(start + chunk).min(n) {
                 let doc = archive.try_doc(pos).inspect_err(|_| {
                     // Stop the other workers instead of letting them sweep the rest.
